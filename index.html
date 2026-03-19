@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TOKIO Analyzer v1.0</title>
+    <style>
+        body { margin: 0; background: #000; color: #00ff00; font-family: 'Courier New', Courier, monospace; overflow: hidden; }
+        #container { position: relative; width: 100vw; height: 100vh; }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        #ui-panel {
+            position: absolute; bottom: 0; left: 0; width: 100%;
+            background: rgba(0, 20, 0, 0.85); border-top: 2px solid #00ff00;
+            padding: 15px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
+        }
+        .info { font-size: 14px; display: flex; justify-content: space-between; }
+        .btn-row { display: flex; gap: 10px; }
+        .btn {
+            flex: 1; height: 60px; background: #004400; color: #00ff00; border: 2px solid #00ff00;
+            font-size: 18px; font-weight: bold; border-radius: 8px;
+        }
+        .btn:active { background: #008800; color: #fff; }
+        
+        /* タイミング通知用のフラッシュ */
+        #flash {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 0, 0.4); display: none; pointer-events: none; z-index: 5;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <video id="v" autoplay playsinline></video>
+        <canvas id="c"></canvas>
+        <div id="flash"></div>
+        
+        <div id="ui-panel">
+            <div class="info">
+                <span>[MODE] TOKIO-SPEC</span>
+                <span>[SYNC] <span id="sync-stat">OFF</span></span>
+            </div>
+            <div class="btn-row">
+                <button class="btn" onclick="syncTower()">リフト着底でTAP！</button>
+                <button class="btn" onclick="resetAll()">リセット</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const v = document.getElementById('v');
+        const c = document.getElementById('c');
+        const ctx = c.getContext('2d');
+        const flash = document.getElementById('flash');
+        let syncTime = 0;
+        const INTERVAL = 5200; // トキオのリフト周期（目安：約5.2秒）
+
+        // カメラ設定
+        navigator.mediaDevices.getUserMedia({ 
+            video: { facingMode: "environment", focusMode: "continuous" } 
+        }).then(stream => {
+            v.srcObject = stream;
+            requestAnimationFrame(update);
+        });
+
+        // リフトが一番下に着いた瞬間の同期
+        function syncTower() {
+            syncTime = Date.now();
+            document.getElementById('sync-stat').innerText = "RUNNING";
+            document.getElementById('sync-stat').style.color = "#ffff00";
+        }
+
+        function resetAll() {
+            syncTime = 0;
+            document.getElementById('sync-stat').innerText = "OFF";
+            document.getElementById('sync-stat').style.color = "#00ff00";
+        }
+
+        function update() {
+            c.width = v.videoWidth;
+            c.height = v.videoHeight;
+            ctx.clearRect(0, 0, c.width, c.height);
+
+            // --- 1. 釘チェックガイド ---
+            ctx.strokeStyle = '#00ff00';
+            ctx.lineWidth = 3;
+            // 画面中央に命釘用の枠を表示
+            const centerX = c.width / 2;
+            const centerY = c.height / 2.5;
+            ctx.strokeRect(centerX - 60, centerY - 40, 120, 80);
+            ctx.fillStyle = '#00ff00';
+            ctx.font = "20px monospace";
+            ctx.fillText("命釘をこの枠内に", centerX - 70, centerY - 50);
+
+            // --- 2. ストローク(ぶっこみ)ガイド ---
+            ctx.strokeStyle = '#ffff00';
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.arc(centerX + 200, centerY - 150, 50, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillText("狙い:ぶっこみ", centerX + 150, centerY - 210);
+
+            // --- 3. タイミング解析 ---
+            if (syncTime > 0) {
+                const now = Date.now();
+                const elapsed = (now - syncTime) % INTERVAL;
+
+                // 打ち出しタイミング（リフトが上がる1.5秒前に光らせる）
+                if (elapsed > (INTERVAL - 1500)) {
+                    flash.style.display = 'block';
+                    ctx.fillStyle = "rgba(255, 255, 0, 0.5)";
+                    ctx.fillRect(0, 0, c.width, 100);
+                    ctx.fillStyle = "#000";
+                    ctx.fillText("!!! 今、打ち出せ !!!", centerX - 100, 60);
+                } else {
+                    flash.style.display = 'none';
+                }
+            }
+
+            requestAnimationFrame(update);
+        }
+    </script>
+</body>
+</html>
